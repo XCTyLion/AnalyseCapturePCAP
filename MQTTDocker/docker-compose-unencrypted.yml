@@ -1,0 +1,40 @@
+services:
+  mosquitto:
+    image: eclipse-mosquitto
+    container_name: mosquitto
+    ports:
+      - "1883:1883"
+    networks:
+      - mqtt-net
+
+  publisher:
+    build: ./publisher
+    container_name: publisher
+    depends_on:
+      - mosquitto
+    networks:
+      - mqtt-net
+
+  subscriber:
+    build: ./subscriber
+    container_name: subscriber
+    depends_on:
+      - mosquitto
+    networks:
+      - mqtt-net
+  
+  wireshark:
+    image: nicolaka/netshoot
+    container_name: wireshark
+    command: ["tshark", "-i", "eth0", "-f", "tcp port 1883", "-w", "/tmp/mqtt_unencrypted.pcap"]
+    volumes:
+      - ./capture:/tmp
+    network_mode: "service:mosquitto"
+    depends_on:
+      - mosquitto
+      - publisher
+      - subscriber
+
+networks:
+  mqtt-net:
+    driver: bridge

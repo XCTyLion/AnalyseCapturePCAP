@@ -1,0 +1,70 @@
+services:
+  mosquitto:
+    image: emqx/emqx:5.7.0
+    container_name: emqx
+    ports:
+      - "1883:1883"
+      - "8883:8883"
+      - "8083:8083"
+      - "8084:8084"
+      - "18083:18083"
+    environment:
+      - EMQX_ALLOW_ANONYMOUS=true
+      - EMQX_LISTENER__TCP__EXTERNAL__ENABLED=true
+      - EMQX_LISTENER__SSL__EXTERNAL__ENABLED=true
+      - EMQX_LISTENER__SSL__EXTERNAL__CERTFILE=/opt/emqx/etc/certs/server.crt
+      - EMQX_LISTENER__SSL__EXTERNAL__KEYFILE=/opt/emqx/etc/certs/server.key
+      - EMQX_LISTENER__SSL__EXTERNAL__CACERTFILE=/opt/emqx/etc/certs/ca.crt
+    volumes:
+      - ./certs:/opt/emqx/etc/certs
+    networks:
+      - mqtt-net
+
+  publisher:
+    build: ./publisher
+    container_name: publisher
+    depends_on:
+      - mosquitto
+    environment:
+      - MQTT_BROKER=mosquitto
+      - MQTT_PORT=${MQTT_PORT:-8883}
+      - MQTT_TLS=${MQTT_TLS:-true}
+      - MQTT_CERT_PATH=/opt/certs/ca.crt
+    volumes:
+      - ./certs:/opt/certs
+    networks:
+      - mqtt-net
+
+  subscriber:
+    build: ./subscriber
+    container_name: subscriber
+    depends_on:
+      - mosquitto
+    environment:
+      - MQTT_BROKER=mosquitto
+      - MQTT_PORT=${MQTT_PORT:-8883}
+      - MQTT_TLS=${MQTT_TLS:-true}
+      - MQTT_CERT_PATH=/opt/certs/ca.crt
+    volumes:
+      - ./certs:/opt/certs
+    networks:
+      - mqtt-net
+
+  tcpdump:
+    image: nicolaka/netshoot
+    container_name: tcpdump
+    command: ["tcpdump", "-i", "any", "-f", "tcp port 1883 or tcp port 8883", "-w", "/tmp/mqtt_capture.pcap"]
+    volumes:
+      - ./capture:/tmp
+    networks:
+      - mqtt-net
+    depends_on:
+      - mosquitto
+      - publisher
+      - subscriber
+    cap_add:
+      - NET_ADMIN
+
+networks:
+  mqtt-net:
+    driver: bridge
